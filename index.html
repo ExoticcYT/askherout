@@ -185,7 +185,7 @@ function overlaps(x, y, w, h) {
 }
 
 function dodge(e) {
-  if (e) e.preventDefault();
+  if (e && e.preventDefault) e.preventDefault();
   const now = performance.now();
   if (now - lastDodge < 180) return;
   lastDodge = now;
@@ -223,6 +223,9 @@ function dodge(e) {
 no.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") dodge(e); });
 no.addEventListener("pointerdown", dodge);
 no.addEventListener("click", dodge);
+// On phones, cancel the touch so the browser never sends a follow-up "click"
+// to whatever ends up under the finger (usually the growing Yes button).
+no.addEventListener("touchstart", e => { e.preventDefault(); dodge(e.touches[0]); }, { passive: false });
 
 addEventListener("resize", () => {
   if (!no.classList.contains("loose")) return;
