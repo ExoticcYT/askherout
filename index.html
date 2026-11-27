@@ -124,6 +124,9 @@ button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
   border: 1px solid var(--term-fg); padding: 0.4rem 1.2rem; border-radius: 2px;
 }
 .choices button:hover, .choices button:focus-visible { background: var(--term-fg); color: var(--term-bg); outline: none; }
+.nope { margin-top: 0.5rem; }
+.shake { animation: shake 0.35s ease; }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 #confetti { position: fixed; inset: 0; z-index: 30; pointer-events: none; width: 100%; height: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -306,7 +309,17 @@ async function runTerminal() {
   await ask();
 }
 
-let nCount = 0;
+// "n" is on screen but never accepted. Each press shows the next message.
+const nopeTexts = [
+  "sorry, i dunno what that means",
+  "command not found: n",
+  "ERR: 'n' is not a valid answer. you literally just clicked yes 😌",
+  "hmm, that key seems broken. try Y",
+  "404: 'no' not found",
+  "nice try 😏",
+  "the only working key is Y"
+];
+
 async function ask() {
   const d = line("Confirm: go on a date with me? [Y/n] ", "pink");
   const cur = document.createElement("span");
@@ -317,39 +330,47 @@ async function ask() {
   box.className = "choices";
   box.innerHTML = '<button type="button" id="ans-y">[ Y ]</button><button type="button" id="ans-n">[ n ]</button>';
   out.appendChild(box);
-  out.scrollTop = out.scrollHeight;
-  box.querySelector("#ans-y").focus({ preventScroll: true });
 
-  const answer = await new Promise(res => {
+  const nope = document.createElement("div");
+  nope.className = "line warn nope";
+  out.appendChild(nope);
+  out.scrollTop = out.scrollHeight;
+
+  const yBtn = box.querySelector("#ans-y");
+  const nBtn = box.querySelector("#ans-n");
+  yBtn.focus({ preventScroll: true });
+
+  let nCount = 0;
+  function refuse(e) {
+    if (e) e.preventDefault();
+    nope.textContent = "> " + nopeTexts[nCount % nopeTexts.length];
+    nCount++;
+    nBtn.classList.remove("shake");
+    void nBtn.offsetWidth; // restart the shake animation
+    nBtn.classList.add("shake");
+    out.scrollTop = out.scrollHeight;
+  }
+
+  await new Promise(res => {
     const onKey = e => {
-      if (e.key === "y" || e.key === "Y") { cleanup(); res("Y"); }
-      else if (e.key === "n" || e.key === "N") { cleanup(); res("n"); }
+      if (e.key === "y" || e.key === "Y" || (e.key === "Enter" && document.activeElement !== nBtn)) {
+        e.preventDefault(); cleanup(); res();
+      } else if (e.key === "n" || e.key === "N") {
+        refuse(e);
+      }
     };
     const cleanup = () => removeEventListener("keydown", onKey);
     addEventListener("keydown", onKey);
-    box.querySelector("#ans-y").onclick = () => { cleanup(); res("Y"); };
-    box.querySelector("#ans-n").onclick = () => { cleanup(); res("n"); };
+    yBtn.onclick = () => { cleanup(); res(); };
+    nBtn.onclick = refuse;
   });
 
   cur.remove();
   box.remove();
-  d.appendChild(document.createTextNode(answer));
+  nope.remove();
+  d.appendChild(document.createTextNode("Y"));
   await sleep(300);
-  answer === "Y" ? await accepted() : await declined();
-}
-
-async function declined() {
-  nCount++;
-  if (nCount === 1) {
-    line("ERR: 'n' is not a valid answer. you literally just clicked yes 😌", "warn");
-    line();
-    await sleep(500);
-    return ask();
-  }
-  line("ok, for real this time: that's totally fine.", "");
-  line("no hard feelings. we're still cool :)", "");
-  line();
-  line("process exited with code 0", "dim");
+  await accepted();
 }
 
 async function accepted() {
